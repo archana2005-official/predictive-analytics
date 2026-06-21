@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Predictive Analytics Dashboard</title>
+  
+  <!-- Custom Stylesheet -->
+  <link rel="stylesheet" href="styles.css">
+  
+  <!-- CDNs for External Libraries -->
+  <!-- PapaParse for CSV Ingestion -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <!-- ChartJS for Visual Graphing -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+  <div class="app-container">
+    
+    <!-- Sidebar Controls -->
+    <aside>
+      <div class="brand">
+        <div class="brand-icon">P</div>
+        <div class="brand-text">
+          <h2>Predictive Engine</h2>
+          <span style="font-size: 0.75rem; color: var(--text-dim);">By Team Emogi</span>
+        </div>
+      </div>
+
+      <!-- 1. Data Ingestion -->
+      <div class="sidebar-section">
+        <h3 class="section-title">Data Ingestion</h3>
+        
+        <div class="input-group">
+          <label class="input-label" for="preset-selector">Preset Datasets</label>
+          <select class="form-select" id="preset-selector">
+            <option value="marketing" selected>Marketing Spend & Revenue</option>
+            <option value="temperature">Global Temperature anomalies</option>
+            <option value="subscription">SaaS Subscribers Growth</option>
+          </select>
+        </div>
+
+        <div class="input-group" style="margin-top: 5px;">
+          <label class="input-label">Custom CSV Upload</label>
+          <div class="file-dropzone" id="file-dropzone">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
+            </svg>
+            <span>Drag & Drop CSV or click</span>
+            <input type="file" id="csv-file-input" accept=".csv" style="display: none;">
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Target Variable Configuration -->
+      <div class="sidebar-section">
+        <h3 class="section-title">Model Mapping</h3>
+        
+        <div class="input-group">
+          <label class="input-label" for="target-select">Target Variable (y)</label>
+          <select class="form-select" id="target-select">
+            <!-- Dynamically populated -->
+          </select>
+        </div>
+
+        <div class="input-group" style="margin-top: 5px;">
+          <label class="input-label">Feature Variables (X)</label>
+          <div id="feature-checkboxes">
+            <!-- Dynamically populated checkbox list -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Model Engine Options -->
+      <div class="sidebar-section">
+        <h3 class="section-title">Hyperparameters</h3>
+
+        <!-- Regression Settings -->
+        <div id="regression-config">
+          <div class="input-group">
+            <label class="input-label" for="poly-degree">Polynomial Degree</label>
+            <select class="form-select" id="poly-degree">
+              <option value="1" selected>Linear (Degree 1)</option>
+              <option value="2">Quadratic (Degree 2)</option>
+              <option value="3">Cubic (Degree 3)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Time Series Settings -->
+        <div id="timeseries-config" style="display: none;">
+          <div class="input-group" style="margin-bottom: 12px;">
+            <label class="input-label" for="timeseries-type">Model Algorithm</label>
+            <select class="form-select" id="timeseries-type">
+              <option value="ses">Simple Exp Smoothing (SES)</option>
+              <option value="holt" selected>Holt's Linear Trend</option>
+            </select>
+          </div>
+          <div class="input-group" style="margin-bottom: 8px;">
+            <label class="input-label" for="ts-alpha">Alpha (Level Smooth)</label>
+            <input type="number" class="form-input" id="ts-alpha" min="0.01" max="1" step="0.05" value="0.3">
+          </div>
+          <div class="input-group">
+            <label class="input-label" for="ts-beta">Beta (Trend Smooth)</label>
+            <input type="number" class="form-input" id="ts-beta" min="0.01" max="1" step="0.05" value="0.1">
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Train Action Button -->
+      <div class="sidebar-section" style="margin-top: auto;">
+        <button class="btn btn-primary pulse" id="btn-train-model">
+          <svg style="width: 18px; height: 18px;" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+          </svg>
+          Train Model
+        </button>
+
+        <div class="training-progress-container" id="train-progress-container">
+          <div class="training-status">
+            <span id="train-progress-text">Analyzing dataset structure...</span>
+          </div>
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill" id="train-progress-fill"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Panel -->
+    <main>
+      
+      <!-- Top Title Bar -->
+      <header>
+        <div class="page-title">
+          <h1>Predictive Analytics Sandbox</h1>
+          <p>Import historical datasets, clean and preprocess columns, train models, and forecast trends.</p>
+        </div>
+        <div class="badge-row">
+          <div class="badge badge-blue" id="active-dataset-badge">Marketing Spend</div>
+          <div class="badge badge-green" id="active-type-badge">Regression</div>
+        </div>
+      </header>
+
+      <!-- Data Cleaning & Table Panel -->
+      <div class="charts-grid">
+        <!-- Dataset Viewer Card -->
+        <div class="glass-card">
+          <div class="card-header">
+            <h3 class="card-title">
+              <svg style="width: 20px; height: 20px; color: var(--color-primary);" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125V3.75m1.125 18a1.125 1.125 0 001.125-1.125V3.75m17.25 18a1.125 1.125 0 001.125-1.125V3.75M3.375 3.75h17.25c.621 0 1.125.504 1.125 1.125v13.5c0 .621-.504 1.125-1.125 1.125H3.375a1.125 1.125 0 01-1.125-1.125V4.875c0-.621.504-1.125 1.125-1.125z" />
+              </svg>
+              Historical Data Source
+            </h3>
+            <span id="table-row-counter" style="font-size: 0.8rem; color: var(--text-dim);">0 Rows Loaded</span>
+          </div>
+          <div class="table-container">
+            <table>
+              <thead id="table-head">
+                <!-- Populated dynamically -->
+              </thead>
+              <tbody id="table-body">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Clean Operations Card -->
+        <div class="glass-card">
+          <div class="card-header">
+            <h3 class="card-title">
+              <svg style="width: 20px; height: 20px; color: var(--color-secondary);" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 21l8.904-4.473L21 21l-3.375-3.375m-5.812-1.721L3 18l3.375-3.375M16.5 6V3.375c0-.621-.504-1.125-1.125-1.125H11.25c-.621 0-1.125.504-1.125 1.125V6m6.75 3v6.75c0 .621-.504 1.125-1.125 1.125H9.75A1.125 1.125 0 018.625 15.75V9m9 0a1.125 1.125 0 00-1.125-1.125H8.625A1.125 1.125 0 007.5 9m9 0V6a1.5 1.5 0 00-1.5-1.5H9A1.5 1.5 0 007.5 6v3" />
+              </svg>
+              Clean & Preprocess Datasets
+            </h3>
+          </div>
+          <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 20px;">Use statistical cleaning filters below to normalize and remove gaps from historical records before fitting regression calculations.</p>
+          <div class="cleaning-actions-container">
+            <button class="btn btn-secondary" id="btn-clean-missing">Impute Missing (Mean)</button>
+            <button class="btn btn-secondary" id="btn-remove-outliers">Filter Outliers (IQR)</button>
+            <button class="btn btn-secondary" id="btn-normalize">Normalize Scale [0-1]</button>
+            <button class="btn btn-secondary" id="btn-reset-data" style="color: var(--color-danger); border-color: rgba(239,68,68,0.2);">Reset Data</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stats Summary Matrix & Correlation Matrix Grid -->
+      <div class="charts-grid">
+        <!-- Summary Stats Card -->
+        <div class="glass-card">
+          <div class="card-header">
+            <h3 class="card-title">Summary Statistics</h3>
+          </div>
+          <div class="stats-grid" id="summary-stats-grid">
+            <!-- Filled dynamically -->
+          </div>
+        </div>
+
+        <!-- Correlation Heatmap Card -->
+        <div class="glass-card">
+          <div class="card-header">
+            <h3 class="card-title">Feature Correlations</h3>
+          </div>
+          <div id="correlation-matrix-container" style="overflow-x: auto;">
+            <!-- Render correlation grid dynamically -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Models fits & plots -->
+      <div class="charts-grid">
+        <!-- Model Prediction Curve -->
+        <div class="glass-card">
+          <div class="card-header">
+            <h3 class="card-title" id="fit-chart-title">Model Prediction Curve</h3>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="fit-chart"></canvas>
+          </div>
+        </div>
+
+        <!-- Residual Plot -->
+        <div class="glass-card">
+          <div class="card-header">
+            <h3 class="card-title">Residual Error Dispersion</h3>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="residuals-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Performance Metrics & Playground Sandbox -->
+      <div class="charts-grid">
+        <!-- Evaluation Metrics Dashboard -->
+        <div class="glass-card">
+          <div class="card-header">
+            <h3 class="card-title">Evaluation Metrics</h3>
+          </div>
+          <div class="metrics-row">
+            <div class="metric-card highlight">
+              <span class="metric-title">R-Squared (R²)</span>
+              <span class="metric-value primary-glow" id="metric-r2">0.0000</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-title">RMSE Error</span>
+              <span class="metric-value" id="metric-rmse">0.000</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-title">MAE Error</span>
+              <span class="metric-value" id="metric-mae">0.000</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-title">MSE Error</span>
+              <span class="metric-value" id="metric-mse">0.000</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Predictor Interactive Playground -->
+        <div class="glass-card">
+          <div class="card-header">
+            <h3 class="card-title">Interactive Predictor Playground</h3>
+          </div>
+
+          <div class="predictor-sandbox">
+            
+            <!-- Regression controls: sliders -->
+            <div id="regression-playground-section">
+              <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 15px;">Drag independent feature variables sliders to watch predicted target values compute in real time.</p>
+              <div class="sandbox-controls" id="predictor-inputs">
+                <!-- Dynamically populated sliders -->
+              </div>
+            </div>
+
+            <!-- Time series controls: forecast horizon -->
+            <div id="timeseries-playground-section" style="display: none;">
+              <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 15px;">Extend the timeline forward to forecast next steps.</p>
+              <div class="slider-container">
+                <div class="slider-info">
+                  <span class="input-label">Forecast Horizon (Periods)</span>
+                  <span class="slider-val" id="horizon-val">12</span>
+                </div>
+                <input type="range" class="form-slider" id="forecast-horizon" min="1" max="48" step="1" value="12">
+              </div>
+            </div>
+
+            <!-- Outcome result card -->
+            <div class="prediction-result-card" id="predictor-result-card">
+              <div class="result-text">
+                <span class="result-label">Model Target Prediction</span>
+                <span class="result-value" id="prediction-result-val">0.00</span>
+              </div>
+              <svg style="width: 32px; height: 32px; color: var(--color-success);" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v6m3-3H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- Footer Copyright -->
+    <footer>
+      <p>System developed and maintained by Team Emogi (<a href="http://emogi.in" target="_blank">emogi.in</a>)</p>
+    </footer>
+
+  </div>
+
+  <!-- Local Script Dependencies -->
+  <script src="datasets.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
